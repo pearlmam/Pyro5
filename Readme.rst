@@ -3,6 +3,10 @@ Pyro5 with Pickle
 
 This is a fork of the Pyro5 that includes pickle and dill serialization. Use with caution, pickle and dill are insecure! `See how easy it is to exploit pickle <https://arjancodes.com/blog/python-pickle-module-security-risks-and-safer-alternatives/>`_. This fork was developed for use with D-Manage package. The pickle addition is copied and modified from another forked Pyro5 here: `<https://github.com/gst/Pyro5>`_.
 
+To install, remove any other Pyro5 packages installed. Install with::
+        
+        pip install pyro5-with-pickle
+
 Pickle and dill are disabled by default and the default functionality is virtually identical to the main branch. To enable pickle and dill, on both the server and client use the following::
 
         import Pyro5.api
@@ -12,7 +16,7 @@ Set the serializer the same way as you would with Pyro5, set::
         
         Pyro5.api.config.SERIALIZER = 'pickle'
         
-The ``config.SERIALIZER`` option only needs to be set on the client because the server side uses whatever serializer the client uses.
+The ``config.SERIALIZER`` option only needs to be set on the client because the server side uses whatever serializer the client uses. With ``Pyro5.api.config.PICKLE_ENABLE=False`` defined on the server, the server will reject any pickle serialization requests.
       
       
 Security: Local Loopback
@@ -40,6 +44,7 @@ Security: SSL Certificates (In Development)
 Maybe add an option to check certificates with pickle. The functionality is already there by setting these options:
 
 Server::
+
         config.SSL = True
         config.SSL_REQUIRECLIENTCERT = True   # enable 2-way ssl
         config.SSL_SERVERCERT = "../certs/server_cert.pem"
@@ -47,12 +52,13 @@ Server::
         config.SSL_CACERTS = "../certs/client_cert.pem"
         
 Client::
+
         config.SSL = True
         config.SSL_CLIENTCERT = "../certs/client_cert.pem"
         config.SSL_CLIENTKEY = "../certs/client_key.pem"
         config.SSL_CACERTS = "../certs/server_cert.pem"    # to make ssl accept the self-signed server cert
 
-The pickle enable check hook will also go in protocol.py, and check for config.SSL = True and config.SSL_CLIENTCERT=True? 
+The pickle enable check hook will also go in protocol.py, and check for ``config.SSL = True`` and ``config.SSL_CLIENTCERT=True``? 
 
 Then I need easy instructions on how to generate certificates.
 
@@ -67,10 +73,12 @@ Generate key and puplic cert on client::
         openssl req -new -x509 -days 3650 -key client_key.pem -out client_cert.pem     
         
 Push and pull the public client and server certificates from the client::
+
         scp client_cert.pem user@remote_host:<path/to/cert/location>
         scp user@remote_host:<path/to/cert> ./server_cert.pem
         
-There is also a place I can add a hook for more authentication hooks in Pyro5.server::
+There is also a place I can add a hook for more authentication hooks in ``Pyro5.server``::
+
         class SecureDaemon(Daemon):
             def validateHandshake(self, conn, data):
                 cert = conn.sock.getpeercert()
