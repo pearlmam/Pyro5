@@ -4,11 +4,24 @@ from Pyro5 import config
 import Pyro5.api
 
 from test_pickle_server import host, port,name
+from support import PickleObject,SpecialString
 
-@Pyro5.api.expose
-class TestObject:
-    def gen_data(self):
-        return [1,2,3,4,5,6,7,8,9,10]
+
+config.PICKLE_ENABLE = True
+config.SERIALIZER = "pickle"
+
+def apply_expected_hook(data, target=SpecialString, suffix="_PICKLED"):
+    if isinstance(data, dict):
+        return {
+            apply_expected_hook(k, target, suffix): apply_expected_hook(v, target, suffix)
+            for k, v in data.items()
+        }
+    if isinstance(data, (list, tuple, set)):
+        return type(data)(apply_expected_hook(item, target, suffix) for item in data)
+    if isinstance(data, target):
+        return type(data)(f"{data}{suffix}")
+    return data
+
 
 class TestPickle:
     
@@ -31,9 +44,44 @@ class TestPickle:
         result = testObject.gen_data()
         print(result)
         
-        
         pass
+    
+    def test_object(self):
+        localObject = PickleObject()
+        uri = "PYRO:%s@%s:%s"%(name,host,port)
+        proxyObject = Pyro5.api.Proxy(uri=uri)
+        
+        localData = localObject.gen_list()
+        proxyData = proxyObject.gen_list()
+        assert proxyData == localData
+        
+        localData = localObject.gen_path()
+        proxyData = proxyObject.gen_path()
+        assert proxyData == localData
+        
+        localData = localObject.gen_class()
+        proxyData = proxyObject.gen_class()
+        assert proxyData == localData
 
+        localData = localObject.gen_instance()
+        proxyData = proxyObject.gen_instance()
+        assert isinstance(proxyData,(localData.__class__,))
+        
+        #### test hooks
+        localData = localObject.gen_special_string()
+        proxyData = proxyObject.gen_special_string()
+        assert proxyData == (localData + "_PICKLED")
+        
+        localData = localObject.gen_nested_special_string_vals()
+        localData = apply_expected_hook(localData)
+        proxyData = proxyObject.gen_nested_special_string_vals()
+        assert proxyData == localData
+        
+        localData = localObject.gen_nested_special_string_keys()
+        localData = apply_expected_hook(localData)
+        proxyData = proxyObject.gen_nested_special_string_keys()
+        assert proxyData == localData
+        
         
         
         
@@ -42,5 +90,8 @@ class TestPickle:
 
 if __name__ == "__main__":
     test = TestPickle()
-    test.test_ssl()
+    # test.test_enable()
+    data = test.test_object()
+    # test.test_ssl()
+    
     

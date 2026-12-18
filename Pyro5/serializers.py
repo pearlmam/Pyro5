@@ -3,7 +3,7 @@ The various serializers.
 
 Pyro - Python Remote Objects.  Copyright by Irmen de Jong (irmen@razorvine.net).
 """
-
+from collections.abc import Mapping, Sequence, Set
 import array
 import builtins
 import uuid
@@ -484,7 +484,11 @@ class MsgpackSerializer(SerializerBase):
         if object_type is type or not inspect.isclass(object_type):
             raise ValueError("refusing to register replacement for a non-type or the type 'type' itself")
         cls.__type_replacements[object_type] = replacement_function
-       
+     
+def _hook_key(obj_or_cls):
+    cls = obj_or_cls if isinstance(obj_or_cls, type) else type(obj_or_cls)
+    return f"{cls.__module__}.{cls.__qualname__}"
+
 class PickleSerializer(SerializerBase):
     """
     A (de)serializer that wraps the Pickle serialization protocol.
@@ -519,26 +523,41 @@ class PickleSerializer(SerializerBase):
         return data
     
     @classmethod
-    def loads_hook(cls,data):
-        """hook for handling unique instances 
-        Developed for creating creating proxy from uri automatically
-        should add checks for nested classes in containers"""
-        clazz = getattr(data,'__class__',False)
-        if clazz:
-            classname = getattr(clazz,'__name__','<unknown>')
-            if classname in cls.__custom_pickle_loads_registry:
-                converter = cls.__custom_pickle_loads_registry[classname]
-                data = converter(data)
+    def loads_hook(cls, data, _seen=None):
+        key = _hook_key(data)
+        converter = (
+            cls.__custom_pickle_loads_registry.get(key)
+            or cls.__custom_pickle_loads_registry.get(type(data).__name__)
+        )
+        if converter is not None:
+            return converter(data)
+    
+        _seen = set() if _seen is None else _seen
+        obj_id = id(data)
+        if obj_id in _seen:
+            return data
+    
+        _seen.add(obj_id)
+        try:
+            if isinstance(data, Mapping):
+                return {
+                    cls.loads_hook(k, _seen): cls.loads_hook(v, _seen)
+                    for k, v in data.items()
+                }
+            if isinstance(data, (list, tuple)):
+                return type(data)(cls.loads_hook(item, _seen) for item in data)
+            if isinstance(data, Set):
+                return type(data)(cls.loads_hook(item, _seen) for item in data)
+        finally:
+            _seen.discard(obj_id)
+    
         return data
     
     @classmethod
-    def register_pickle_loads_hook(cls, classname, converter):
-        """
-        Registers a custom converter function that creates objects from a dict with the given classname tag in it.
-        The function is called with two parameters: the classname and the dictionary to convert to an instance of the class.
-        """
-        cls.__custom_pickle_loads_registry[classname] = converter
-
+    def register_pickle_loads_hook(cls, class_or_name, converter):
+        key = _hook_key(class_or_name) if isinstance(class_or_name, type) else class_or_name
+        cls.__custom_pickle_loads_registry[key] = converter
+        
     @classmethod
     def unregister_pickle_loads_hook(cls, classname):
         """

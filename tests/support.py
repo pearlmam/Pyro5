@@ -263,3 +263,37 @@ class ResourceService(object):
 
     def list(self):
         return [r.name for r in self.resources]
+
+from pathlib import Path
+SpecialString = type("SpecialString", (str,), {})
+class ArbitraryClass:
+    cls_attribute = "cls_attribute"
+    def __init__(self):
+        self.instance_attribute = "instance_attribute"
+    def method(self):
+        return "method"
+
+@expose
+class PickleObject:
+    def gen_list(self):
+        return [1,2,3,4,5,6,7,8,9,10]
+    
+    def gen_path(self):
+        return Path("some/arbitrary/path")
+    
+    def gen_class(self):
+        return ArbitraryClass
+    
+    def gen_instance(self):
+        return ArbitraryClass()
+    
+    def gen_special_string(self):
+        return SpecialString("hello")
+    
+    def gen_nested_special_string_vals(self):
+        dict0 = {"special_string":SpecialString("special_string"),"string":"normal_string"}
+        return {"dict":dict0}
+    
+    def gen_nested_special_string_keys(self):
+        dict0 = {SpecialString("special_string"):"special_string","string":"normal_string"}
+        return {"dict":dict0}
